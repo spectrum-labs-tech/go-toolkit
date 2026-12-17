@@ -11,6 +11,7 @@ Reusable Go packages for building secure web services.
 | [`pkg/ginmiddleware`](pkg/ginmiddleware) | Gin middleware for auth, CSRF, cookies, caching, and rate limiting |
 | [`pkg/notify`](pkg/notify) | Operational notifications to a chat channel (Discord webhooks), with no secret in errors |
 | [`pkg/opsched`](pkg/opsched) | Scheduler for periodic operational tasks over a pluggable store: per-task interval, timeout, lock, disable switch and run history |
+| [`pkg/smtpmail`](pkg/smtpmail) | SMTP sender for an app's own transactional mail: TLS always verified, permanent vs temporary errors, no secret or recipient in errors |
 
 ## opsched
 
@@ -43,6 +44,29 @@ return sched.Run(ctx) // until ctx is cancelled
 
 Metrics stay outside the engine: `Options.Hooks` reports each start, finish (status, duration,
 count) and skip (`disabled`, `locked`, `outside_window`, `store_error`).
+
+## smtpmail
+
+`pkg/smtpmail` sends an app's own transactional mail (sign-in links, notices) through an SMTP relay,
+standard library only. It carries transport and no message text. STARTTLS is the default and is
+required: a server that does not offer it is an error, never a plaintext fallback. The certificate
+is verified against the host name (TLS 1.2 or later), and credentials go only over TLS or to a
+loopback host. `IsPermanent(err)` tells a 5xx reply or an invalid message from a temporary failure;
+apps take the `Sender` interface so tests can pass a fake.
+
+```go
+c, err := smtpmail.New(smtpmail.Config{
+	Host: "smtp.example.test", Username: user, Password: pass,
+	From: "Example <noreply@example.test>",
+})
+if err != nil {
+	return err
+}
+err = c.Send(ctx, smtpmail.Message{To: addr, Subject: "Your sign-in link", Text: body})
+if smtpmail.IsPermanent(err) {
+	// do not retry
+}
+```
 
 ## Install
 
